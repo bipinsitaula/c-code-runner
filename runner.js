@@ -147,7 +147,12 @@ async function runLocal(source, inputs = []) {
   }
 
   const waiting = !!r.needInput;
-  const stopped = r.stopped || '';
+  let stopped = r.stopped || '';
+  // picoc silently does nothing for a few constructs; say so instead of showing an empty terminal.
+  if (!waiting && !compileOutput && !text.trim() && !gfx.length && !stopped) {
+    if (/\bgoto\b/.test(source)) stopped = 'No output: the offline engine does not support goto. Use Online mode.';
+    else if (/\(\s*\*\s*\w+\s*\)\s*\(/.test(source)) stopped = 'No output: the offline engine does not support function pointers. Use Online mode.';
+  }
   const failed = !!compileOutput;
   return {
     ...base,

@@ -1,6 +1,3 @@
-import PICOC from './picocSource';
-import GLUE from './glueSource';
-
 // JSON string that is safe to embed inside an inline <script>.
 const lit = (s) => JSON.stringify(s).replace(/<\//g, '<\\/').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 
@@ -74,11 +71,21 @@ const PAGE = String.raw`(function () {
   post({ type: 'ready' });
 })();`;
 
-export const ENGINE_HTML =
-  '<!doctype html><html><head><meta charset="utf-8"></head><body><script>var BUNDLE=' +
-  lit(PICOC) +
-  ';var GLUE=' +
-  lit(GLUE) +
-  ';</script><script>' +
-  PAGE +
-  '</script></body></html>';
+let cached = null;
+
+// Built on first use so the 800 KB engine isn't loaded at app start-up.
+export function getEngineHtml() {
+  if (!cached) {
+    const PICOC = require('./picocSource').default;
+    const GLUE = require('./glueSource').default;
+    cached =
+      '<!doctype html><html><head><meta charset="utf-8"></head><body><script>var BUNDLE=' +
+      lit(PICOC) +
+      ';var GLUE=' +
+      lit(GLUE) +
+      ';</script><script>' +
+      PAGE +
+      '</script></body></html>';
+  }
+  return cached;
+}

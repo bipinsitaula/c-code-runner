@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { WebView } from 'react-native-webview';
-import { ENGINE_HTML } from './engineHtml';
+import { getEngineHtml } from './engineHtml';
 import { setEngineHandler } from './engineBridge';
 import { createHost } from './engineHostCore';
 
@@ -25,7 +25,7 @@ export default function OfflineEngine() {
     <WebView
       key={gen}
       ref={webRef}
-      source={{ html: ENGINE_HTML, baseUrl: 'https://localhost/' }}
+      source={{ html: getEngineHtml(), baseUrl: 'https://localhost/' }}
       originWhitelist={['*']}
       javaScriptEnabled
       domStorageEnabled

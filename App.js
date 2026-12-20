@@ -1,9 +1,10 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
-  SafeAreaView, View, Text, TextInput, TouchableOpacity, ScrollView,
+  View, Text, TextInput, TouchableOpacity, ScrollView,
   ActivityIndicator, StyleSheet, KeyboardAvoidingView, Platform, Modal, useWindowDimensions,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { runC, setEngineMode } from './runner';
 import OfflineEngine from './engine/OfflineEngine';
 import { setMountRequest } from './engine/engineBridge';
@@ -30,7 +31,23 @@ function nextName(files) {
   return `program${i}.c`;
 }
 
-export default function App() {
+// Keys that are awkward on a phone keyboard: [label, text to insert, caret steps back].
+const KEYS = [
+  ['Tab', '    ', 0], ['{ }', '{}', 1], ['( )', '()', 1], ['[ ]', '[]', 1], [';', ';', 0], ['#', '#', 0],
+  ['" "', '""', 1], ["' '", "''", 1], ['<', '<', 0], ['>', '>', 0], ['&', '&', 0], ['*', '*', 0],
+  ['=', '=', 0], ['%', '%', 0], ['\\n', '\\n', 0], ['/', '/', 0],
+];
+
+function Main() {
+  const insets = useSafeAreaInsets();
+  const editorRef = useRef(null);
+  const [editorFocused, setEditorFocused] = useState(false);
+  const blurTimer = useRef(null);
+  const onEditorFocus = (f) => {
+    clearTimeout(blurTimer.current);
+    if (f) setEditorFocused(true);
+    else blurTimer.current = setTimeout(() => setEditorFocused(false), 250);
+  };
   const [code, setCode] = useState(SAMPLE);
   const [inputs, setInputs] = useState([]);
   const [line, setLine] = useState('');
@@ -164,7 +181,7 @@ export default function App() {
   const statusText = running ? 'Running…' : error ? 'Error' : result ? (waiting ? 'Waiting for input' : result.status) : 'Ready';
 
   return (
-    <SafeAreaView style={s.root}>
+    <View style={[s.root, { paddingTop: insets.top }]}>
       <StatusBar style="light" />
 
       {/* Tab bar */}
@@ -204,6 +221,8 @@ export default function App() {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView ref={pageRef} style={{ flex: 1 }} keyboardShouldPersistTaps="handled">
         <Editor
+          ref={editorRef}
+          onFocusChange={onEditorFocus}
           value={code}
           onChange={setCode}
           onRun={run}
@@ -232,7 +251,7 @@ export default function App() {
             {!!(result || running || error) && (
               <Text style={s.cmd}>$ gcc main.c -o main && ./main</Text>
             )}
-            {!result && !error && !running && <Text style={s.muted}>Press ▶ Run (or Ctrl+Enter) to compile and execute.</Text>}
+            {!result && !error && !running && <><Text style={s.muted}>Press ▶ Run (or Ctrl+Enter) to compile and execute.</Text><Text style={[s.muted, { marginTop: 8, fontSize: 12 }]}>Online runs send your code to a public compiler server (ce.judge0.com). Tap ⚡ in the status bar and choose Offline to keep it on this device.</Text></>}
             {!!error && <Text style={s.err}>{error}</Text>}
             {result && (
               <>
@@ -270,10 +289,22 @@ export default function App() {
           </View>
         </View>
         </ScrollView>
+
+        {editorFocused && (Platform.OS !== 'web' || narrow) && (
+          <View style={s.keyBar}>
+            <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false}>
+              {KEYS.map(([label, text, back]) => (
+                <TouchableOpacity key={label} style={s.key} onPress={() => editorRef.current && editorRef.current.insert(text, back)} accessibilityLabel={`Insert ${label}`}>
+                  <Text style={s.keyText}>{label}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        )}
       </KeyboardAvoidingView>
 
       {/* Save dialog */}
-      <Modal transparent visible={saveOpen} animationType="fade" onRequestClose={() => setSaveOpen(false)}>
+      <Modal transparent visible={saveOpen} animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setSaveOpen(false)}>
         <View style={s.backdrop}>
           <View style={s.dialog}>
             <Text style={s.dialogTitle}>Save code</Text>
@@ -306,7 +337,7 @@ export default function App() {
       </Modal>
 
       {/* Saved files dialog */}
-      <Modal transparent visible={openOpen} animationType="fade" onRequestClose={() => setOpenOpen(false)}>
+      <Modal transparent visible={openOpen} animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setOpenOpen(false)}>
         <View style={s.backdrop}>
           <View style={[s.dialog, { maxHeight: '75%' }]}>
             <Text style={s.dialogTitle}>Saved code</Text>
@@ -337,7 +368,7 @@ export default function App() {
       </Modal>
 
       {/* Confirm clear dialog */}
-      <Modal transparent visible={confirmClear} animationType="fade" onRequestClose={() => setConfirmClear(false)}>
+      <Modal transparent visible={confirmClear} animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setConfirmClear(false)}>
         <View style={s.backdrop}>
           <View style={s.dialog}>
             <Text style={s.dialogTitle}>Clear code?</Text>
@@ -355,7 +386,7 @@ export default function App() {
       </Modal>
 
       {/* Status bar */}
-      <View style={[s.status, running && { backgroundColor: '#cc6633' }]}>
+      <View style={[s.status, { height: 24 + insets.bottom, paddingBottom: insets.bottom }, running && { backgroundColor: '#cc6633' }]}>
         <Text style={s.statusText}>{flash ? `✔ ${flash}` : `${failed ? '✖' : running ? '⟳' : '✔'} ${statusText}`}</Text>
         <View style={{ flex: 1 }} />
         <Text style={s.statusText}>Ln {cursor.ln}, Col {cursor.col}</Text>
@@ -368,13 +399,24 @@ export default function App() {
         <Text style={s.statusText}>  C</Text>
       </View>
       {engineMounted && <OfflineEngine />}
-    </SafeAreaView>
+    </View>
+  );
+}
+
+export default function App() {
+  return (
+    <SafeAreaProvider>
+      <Main />
+    </SafeAreaProvider>
   );
 }
 
 const web = Platform.OS === 'web';
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#1e1e1e', paddingTop: Platform.OS === 'android' ? 28 : 0 },
+  root: { flex: 1, backgroundColor: '#1e1e1e' },
+  keyBar: { backgroundColor: '#252526', borderTopWidth: 1, borderTopColor: '#3c3c3c', paddingVertical: 5, paddingHorizontal: 6 },
+  key: { backgroundColor: '#3a3d41', borderRadius: 4, minWidth: 40, height: 34, paddingHorizontal: 10, marginRight: 6, alignItems: 'center', justifyContent: 'center' },
+  keyText: { color: '#ffffff', fontSize: 15, fontFamily: MONO },
   tabBar: { flexDirection: 'row', alignItems: 'stretch', backgroundColor: '#252526', height: 35 },
   tab: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#1e1e1e', paddingHorizontal: 12, borderTopWidth: 1, borderTopColor: '#007acc', borderRightWidth: 1, borderRightColor: '#252526' },
   tabIcon: { color: '#519aba', fontWeight: '700', fontSize: 13, marginRight: 6, fontFamily: MONO },

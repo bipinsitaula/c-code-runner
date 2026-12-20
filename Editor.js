@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState, forwardRef, useImperativeHandle } from 'react';
 import { View, Text, TextInput, ScrollView, Platform, StyleSheet } from 'react-native';
 import { tokenize, COLORS } from './highlight';
 
@@ -16,7 +16,7 @@ const CLOSERS = ')]}"\'`';
 
 const lineStartOf = (t, i) => t.lastIndexOf('\n', i - 1) + 1;
 
-export default function Editor({ value, onChange, onRun, onSave, onCursor, minHeight = 300 }) {
+const Editor = forwardRef(function Editor({ value, onChange, onRun, onSave, onCursor, onFocusChange, minHeight = 300 }, ref) {
   const selRef = useRef({ start: 0, end: 0 });
   const inputRef = useRef(null);
   // On web the real caret is available right when the input event fires.
@@ -39,6 +39,15 @@ export default function Editor({ value, onChange, onRun, onSave, onCursor, minHe
     setForceSel({ start, end });
     setTimeout(() => setForceSel(null), 80);
   };
+
+  // Lets the on-screen key bar (phones) insert text at the caret.
+  useImperativeHandle(ref, () => ({
+    insert(text, back = 0) {
+      const { start, end } = selRef.current;
+      apply(value.slice(0, start) + text + value.slice(end), start + text.length - back);
+      if (inputRef.current && inputRef.current.focus) inputRef.current.focus();
+    },
+  }), [value, onChange]);
 
   const onChangeText = (t) => {
     const old = value;
@@ -158,13 +167,13 @@ export default function Editor({ value, onChange, onRun, onSave, onCursor, minHe
       <View style={{ flexDirection: 'row', minHeight: height }}>
         <View style={[s.gutter, { width: gutterW }]}>
           {lines.map((_, i) => (
-            <Text key={i} style={[s.ln, i === curLine && s.lnActive]}>{i + 1}</Text>
+            <Text key={i} allowFontScaling={false} style={[s.ln, i === curLine && s.lnActive]}>{i + 1}</Text>
           ))}
         </View>
         <ScrollView horizontal nestedScrollEnabled style={{ flex: 1 }} keyboardShouldPersistTaps="handled">
           <View style={{ width, height }}>
             <View style={[s.curLine, { top: PAD + curLine * LH }]} pointerEvents="none" />
-            <Text style={s.code} pointerEvents="none" selectable={false}>
+            <Text style={s.code} allowFontScaling={false} pointerEvents="none" selectable={false}>
               {tokens.map(([t, c], i) => (
                 <Text key={i} style={{ color: c }}>{t}</Text>
               ))}
@@ -177,8 +186,11 @@ export default function Editor({ value, onChange, onRun, onSave, onCursor, minHe
               onChangeText={onChangeText}
               onKeyPress={onKeyPress}
               onSelectionChange={onSelectionChange}
+              onFocus={() => onFocusChange && onFocusChange(true)}
+              onBlur={() => onFocusChange && onFocusChange(false)}
               selection={forceSel || undefined}
               multiline
+              allowFontScaling={false}
               scrollEnabled={false}
               autoCapitalize="none"
               autoCorrect={false}
@@ -194,7 +206,9 @@ export default function Editor({ value, onChange, onRun, onSave, onCursor, minHe
       </View>
     </View>
   );
-}
+});
+
+export default Editor;
 
 const web = Platform.OS === 'web';
 const s = StyleSheet.create({
@@ -210,7 +224,8 @@ const s = StyleSheet.create({
     ...(Platform.OS === 'android' ? { includeFontPadding: false } : {}),
   },
   input: {
-    color: 'transparent', backgroundColor: 'transparent', borderWidth: 0,
+    // Android draws the real text in black when the colour is fully transparent, so use ~1% alpha there.
+    color: web ? 'transparent' : 'rgba(0,0,0,0.01)', backgroundColor: 'transparent', borderWidth: 0,
     ...(web ? { outlineStyle: 'none', caretColor: '#aeafad', resize: 'none', overflow: 'hidden', whiteSpace: 'pre' } : { includeFontPadding: false }),
   },
 });

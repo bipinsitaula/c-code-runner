@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ENGINE_HTML } from './engineHtml';
+import { getEngineHtml } from './engineHtml';
 import { setEngineHandler } from './engineBridge';
 import { createHost } from './engineHostCore';
 
@@ -30,7 +30,7 @@ export default function OfflineEngine() {
   return React.createElement('iframe', {
     key: gen,
     ref: frame,
-    srcDoc: ENGINE_HTML,
+    srcDoc: getEngineHtml(),
     title: 'offline-engine',
     style: { position: 'absolute', width: 1, height: 1, border: 0, opacity: 0, pointerEvents: 'none' },
   });
